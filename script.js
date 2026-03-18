@@ -1,10 +1,12 @@
-/*GLOBAL Variables*/
+/* ====  GLOBAL STATE & DOM ELEMENTS  ==== */
 
-//State Trackers: keeps track of all added todos, added as a single object for easier maintainence/tracking
+// Main data array storing todos; the source of truth for the app
 let todos = [];
-let currentFilter = "all"; //default filter all
 
-//DOM ELEMENTS: declared/queried outside of event listener to avoid out of scope issue
+// Current filter state; determines which todos are displayed
+let currentFilter = "all";
+
+// DOM elements queried once to avoid repeated DOM lookups
 const todoForm = document.querySelector("#todo-form");
 const todoInput = document.querySelector("#todo-input");
 const todoInputError = document.querySelector("#error-message");
@@ -14,33 +16,165 @@ const todoCount = document.querySelector("#todo-count");
 const filterButtons = document.querySelectorAll(".filter-btn");
 const clearCompletedBtn = document.querySelector("#clear-completed");
 
-/*HELPER Functions*/
+/* ====  EVENT HANDLERS  ==== */
 
-//Prevents page load and updates page to show user new todo added
-//Only updates page with a single todo item based on data management
+/**
+ * Handles adding a new todo when the user submits the form.
+ * We separate adding from display to centralize state updates,
+ * making future changes or testing easier.
+ */
 function handleFormSubmit(event) {
   event.preventDefault();
 
   const inputText = todoInput.value.trim();
   if (validateInput(inputText)) {
-    //Adds todo to data
     addTodo(inputText);
-    //Update Local storage & display checkboxes with updated count
-    synchDisplayData();
-    todoInput.value = "";
+    synchDisplayData(); // ensures both UI and localStorage stay consistent
+    todoInput.value = ""; // clear input for next todo
   }
 }
-//Save todos array in local storage for data persistence and grab last todo in todos to display it on page
-//Only 1 todo created based on data flow setup to ensure consistency and maintain array as main source of data
-//Data Flow: User sends data -> added to to todo array -> saved into localStorage & displayed on page, rendered based on state change
-function saveTodos() {
-  localStorage.setItem("todos", JSON.stringify(todos));
+
+/**
+ * Handles when a user checks or unchecks a todo checkbox.
+ * Updates the todo array first, then synchronizes UI and storage.
+ * Separating logic like this ensures we maintain single source of truth.
+ */
+function handleCheckbox(event) {
+  if (event.target.matches(".todo-checkbox")) {
+    const targetId = event.target.closest(".todo-item").dataset.id;
+
+    const isChecked = event.target.checked;
+    event.target.closest(".todo-item").classList.toggle("completed", isChecked);
+
+    updateTodo(targetId, "completed", isChecked);
+
+    // Sync state and UI after change
+    synchDisplayData();
+  }
 }
-//Displays todos as list items, if no todos: displays nothing,
-//Otherwise displays each todo item as a checkbox item - adds CSS styling as neccessary
-//Displays all todo items from todo array to makesure data flow is simple and easy to maintain
+
+/**
+ * Handles deleting a todo when its delete button is clicked.
+ * We remove from the array first, then synchronize storage and UI.
+ * This keeps our data-first approach: the array is the source of truth.
+ */
+function handleDelete(event) {
+  if (event.target.matches(".delete-btn")) {
+    const listItem = event.target.closest(".todo-item");
+    const targetId = listItem.dataset.id;
+
+    const index = todos.findIndex((todo) => todo.id === targetId);
+    if (index !== -1) {
+      todos.splice(index, 1); // remove todo from array
+    }
+
+    synchDisplayData(); // updates both UI and storage
+  }
+}
+
+/**
+ * Handles filtering todos based on which filter button was clicked.
+ * Updates the currentFilter state, updates button styling, and refreshes the displayed todos.
+ */
+function handleFilter(event) {
+  const selectedFilter = event.target.dataset.filter;
+  currentFilter = selectedFilter;
+
+  // Update button styles so user can see which filter is active
+  filterButtons.forEach((button) => button.classList.remove("active"));
+  event.target.classList.add("active");
+
+  displayTodos(); // refresh UI with the filtered list
+}
+
+/**
+ * Handles clearing all completed todos from the list.
+ * We remove completed items from the array and then sync UI/storage.
+ */
+function handleClearCompleted() {
+  todos = todos.filter((todo) => !todo.completed);
+  synchDisplayData();
+}
+
+/* ===  HELPER FUNCTIONS RELATED TO TODOS  ===*/
+
+/**
+ * Adds a new todo object to the main array.
+ * Keeping this separate allows us to centralize the todo creation logic.
+ */
+function addTodo(inputText) {
+  const todo = {
+    id: Date.now().toString(), // simple unique id
+    text: inputText,
+    completed: false,
+    createdAt: Date.now(),
+  };
+
+  todos.push(todo); // source of truth updated
+}
+
+/**
+ * Updates a specific property of a todo by its id.
+ * This function mutates the array directly, then display/storage is handled elsewhere.
+ */
+function updateTodo(targetId, key, value) {
+  const todo = todos.find((todo) => todo.id === targetId);
+  if (todo) {
+    todo[key] = value;
+  }
+}
+
+/**
+ * Returns todos filtered according to currentFilter state.
+ * We keep filtering logic here to separate UI concerns from data logic.
+ */
+function getFilteredTodos() {
+  switch (currentFilter) {
+    case "active":
+      return todos.filter((todo) => !todo.completed);
+    case "completed":
+      return todos.filter((todo) => todo.completed);
+    default:
+      return todos; // all
+  }
+}
+
+/* === DISPLAY & DOM HELPERS  === */
+
+/**
+ * Creates a single todo list item in the DOM.
+ * We separate DOM creation to keep UI concerns isolated.
+ */
+function createCheckBoxItem(todo) {
+  const listItem = document.createElement("li");
+  listItem.classList.add("todo-item");
+  listItem.dataset.id = todo.id;
+
+  listItem.innerHTML = `
+    <input type="checkbox" class="todo-checkbox" ${todo.completed ? "checked" : ""}>
+    <span class="todo-text">${todo.text}</span>
+    <div class="todo-actions">
+      <button class="delete-btn">Delete</button>
+    </div>
+  `;
+
+  const checkbox = listItem.querySelector(".todo-checkbox");
+  const deleteBtn = listItem.querySelector(".delete-btn");
+
+  // Accessibility: label each interactive element
+  checkbox.setAttribute("aria-label", `Mark ${todo.text} as complete`);
+  deleteBtn.setAttribute("aria-label", `Delete ${todo.text}`);
+
+  todoList.appendChild(listItem);
+}
+
+/**
+ * Renders the todo list in the DOM based on current filter.
+ * If no todos exist, shows an appropriate message.
+ */
 function displayTodos() {
   todoList.innerHTML = "";
+
   const filteredTodos = getFilteredTodos();
 
   if (todos.length === 0) {
@@ -55,19 +189,33 @@ function displayTodos() {
     return;
   }
 
-  filteredTodos.forEach((todo) => {
-    createCheckBoxItem(todo);
-  });
+  filteredTodos.forEach((todo) => createCheckBoxItem(todo));
 }
 
+/**
+ * Updates the displayed count of active todos.
+ * Separating this allows us to call it whenever the state changes.
+ */
 function displayTodoCount() {
   const activeTodos = todos.filter((todo) => !todo.completed).length;
   const totalTodos = todos.length;
-
   todoCount.textContent = `${activeTodos} of ${totalTodos} items remaining`;
 }
 
-//On page load, grabs todos array from local storage. Displays result.
+/* ===  GENERIC / SYNC HELPERS  === */
+
+/**
+ * Saves the current todos array to localStorage.
+ * This ensures persistence between page reloads.
+ */
+function saveTodos() {
+  localStorage.setItem("todos", JSON.stringify(todos));
+}
+
+/**
+ * Loads todos from localStorage on page load.
+ * If parsing fails or no todos exist, we fall back to an empty array.
+ */
 function loadStorageTodos() {
   try {
     todos = JSON.parse(localStorage.getItem("todos")) || [];
@@ -77,160 +225,32 @@ function loadStorageTodos() {
   }
 }
 
-//Creates each todo-list checkbox item with a delete button and user inputed text from todo-array & appends it to the DOM
-//Only one checkbox item is created to maintain control over how many elements are added.
-function createCheckBoxItem(todo) {
-  const listItem = document.createElement("li");
-  listItem.classList.add("todo-item");
-  listItem.dataset.id = todo.id;
-
-  listItem.innerHTML = `
-  <input type="checkbox" class="todo-checkbox">
-  <span class="todo-text"></span>
-  <div class="todo-actions">
-    <button class="delete-btn">Delete</button>
-  </div>
-`;
-  const checkbox = listItem.querySelector(".todo-checkbox");
-  const todoText = listItem.querySelector(".todo-text");
-  const deleteBtn = listItem.querySelector(".delete-btn");
-
-  todoText.textContent = todo.text;
-  checkbox.setAttribute("aria-label", `Mark ${todo.text} as complete`);
-  deleteBtn.setAttribute("aria-label", `Delete ${todo.text}`);
-  todoList.appendChild(listItem);
-}
-
-//Function takes in pre-sanitized text, sanitization occurs in form handler
-//Deals with errors and checks if user types enough information -> adds css styling
-function validateInput(inputText) {
-  if (inputText.length >= 3) {
-    todoInputError.classList.remove("show");
-    todoInputError.textContent = "";
-    return true;
-  } else {
-    todoInputError.textContent = "Must be at least 3 characters long";
-    todoInputError.classList.add("show");
-    return false;
-  }
-}
-
-//Creats todo object and adds it to todos array. Seperated to maintain data integrity.
-//Sanitization occurs before validation of text thus, only sanitized text should be sent through
-function addTodo(inputText) {
-  const todo = {
-    id: Date.now().toString(),
-    text: inputText,
-    completed: false,
-    createdAt: Date.now(),
-  };
-
-  todos.push(todo);
-}
-
-//Handles checkboxes for todo-items, based on todo checked status, updates todo in todos array
-//Isolated check handle to ensure no accidental deletes
-function handleCheckbox(event) {
-  if (event.target.matches(".todo-checkbox")) {
-    const targetId = event.target.closest(".todo-item").dataset.id;
-
-    if (event.target.checked) {
-      event.target.closest(".todo-item").classList.add("completed");
-      updateTodo(targetId, "completed", true);
-    } else {
-      event.target.closest(".todo-item").classList.remove("completed");
-      updateTodo(targetId, "completed", false);
-    }
-  }
-
-  synchDisplayData();
-}
-
-//Updates any todo object using id to locate in todo in todos array.
-//Setup dynamically so any future changes or updates are easy to implement
-function updateTodo(targetId, key, value) {
-  const currentTodo = todos.find((todo) => todo.id === targetId);
-  if (currentTodo) {
-    currentTodo[key] = value; // mutates original array object
-  }
-}
-
-function handleFilter(event) {
-  const selectedFilter = event.target.dataset.filter;
-  currentFilter = selectedFilter;
-
-  for (const button of filterButtons) {
-    button.classList.remove("active");
-  }
-  event.target.classList.add("active");
-  displayTodos();
-}
-
-function getFilteredTodos() {
-  if (currentFilter === "active") {
-    return todos.filter(function (todo) {
-      return !todo.completed;
-    });
-  }
-
-  if (currentFilter === "completed") {
-    return todos.filter(function (todo) {
-      return todo.completed;
-    });
-  }
-
-  return todos; //default is set to all, returns everything
-}
-
-//Checks to see if event bubbling is from delete button, then grabs list item and uses its id to delete from todos
-//Then updates local storage with updated todos array and removes list item via rerendereing the page to update UI, keeping a data-firs approach on state change.
-// Requires update in 2 places to synchronize data, & UI, on the todos array itself, and local storage
-function handleDelete(event) {
-  if (event.target.matches(".delete-btn")) {
-    const listItem = event.target.closest(".todo-item");
-    const targetId = listItem.dataset.id;
-    const index = todos.findIndex((todo) => todo.id === targetId);
-    if (index !== -1) {
-      todos.splice(index, 1);
-    }
-
-    synchDisplayData();
-  }
-}
-
-//Clears selected checkbox items essentially marked as completed in one user interaction
-function handleClearCompleted(event) {
-  todos = todos.filter(function (todo) {
-    return !todo.completed;
-  });
-
-  synchDisplayData();
-}
-
-//Synchronizes update to todos array and user interface to ensure state reflects storage
+/**
+ * Central function to synchronize data and UI after any state change.
+ * Keeps our pattern consistent: update array first, then call this.
+ */
 function synchDisplayData() {
   saveTodos();
   displayTodos();
   displayTodoCount();
 }
 
-/*APP Initialization*/
+/* === APP INITIALIZATION  === */
 
 document.addEventListener("DOMContentLoaded", () => {
-  //Load State & render UI
+  // Load todos from storage and render initial UI
   loadStorageTodos();
   displayTodos();
   displayTodoCount();
 
-  //Attach Listeners,
-  //note two listeners on todoList to seperate different actions with different resolutions
+  // Attach all event listeners
   todoForm.addEventListener("submit", handleFormSubmit);
   todoList.addEventListener("change", handleCheckbox);
   todoList.addEventListener("click", handleDelete);
 
-  filterButtons.forEach((button) => {
-    button.addEventListener("click", handleFilter);
-  });
+  filterButtons.forEach((button) =>
+    button.addEventListener("click", handleFilter),
+  );
 
   clearCompletedBtn.addEventListener("click", handleClearCompleted);
 });
