@@ -35,9 +35,9 @@ A simple **vanilla JavaScript Todo List** app with persistent storage, filtering
 
 ## Contents
 
-`index.html` – main HTML file
-`styles.css` – basic styling for the app
-`script.js` – handles all app logic
+- `index.html` – main HTML file
+- `styles.css` – basic styling for the app
+- `script.js` – handles all app logic
 
 ---
 
@@ -50,6 +50,6 @@ This app uses a **data-first approach**:
 3. Any change to `todos` is immediately synchronized with `localStorage` and the DOM using the `synchDisplayData()` helper.
 4. This ensures that **UI always reflects the current state**, avoids inconsistent rendering, and keeps storage in sync automatically.
 
-> Why this matters: By thinking of the app in terms of **state changes first**, the logic is simpler, easier to maintain, and easier to extend (e.g., adding filters, sorting, or editing todos).
+> Core Reasoning: By thinking of the app in terms of **state changes first**, the logic is simpler, easier to maintain, and easier to extend (e.g., adding filters, sorting, or editing todos).
 
 ---
