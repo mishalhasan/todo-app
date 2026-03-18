@@ -11,7 +11,6 @@ const todoForm = document.querySelector("#todo-form");
 const todoInput = document.querySelector("#todo-input");
 const todoInputError = document.querySelector("#error-message");
 const todoList = document.querySelector("#todo-list");
-const addBttn = document.querySelector(".add-btn");
 const todoCount = document.querySelector("#todo-count");
 const filterButtons = document.querySelectorAll(".filter-btn");
 const clearCompletedBtn = document.querySelector("#clear-completed");
@@ -26,7 +25,9 @@ const clearCompletedBtn = document.querySelector("#clear-completed");
 function handleFormSubmit(event) {
   event.preventDefault();
 
+  currentFilter = "all";
   const inputText = todoInput.value.trim();
+
   if (validateInput(inputText)) {
     addTodo(inputText);
     synchDisplayData(); // ensures both UI and localStorage stay consistent
@@ -81,7 +82,12 @@ function handleFilter(event) {
   currentFilter = selectedFilter;
 
   // Update button styles so user can see which filter is active
-  filterButtons.forEach((button) => button.classList.remove("active"));
+
+  const currentActive = document.querySelector(".filter-btn.active");
+  if (currentActive) {
+    currentActive.classList.remove("active");
+  }
+
   event.target.classList.add("active");
 
   displayTodos(); // refresh UI with the filtered list
@@ -99,9 +105,27 @@ function handleClearCompleted() {
 /* ===  HELPER FUNCTIONS RELATED TO TODOS  ===*/
 
 /**
+ * Validates todo input to ensure it has at least 3 characters.
+ * This prevents empty or too-short todos, keeping data meaningful.
+ * Returns true if valid, false otherwise to control form submission.
+ */
+function validateInput(inputText) {
+  if (inputText.length >= 3) {
+    todoInputError.classList.remove("show");
+    todoInputError.textContent = "";
+    return true;
+  } else {
+    todoInputError.textContent = "Must be at least 3 characters long";
+    todoInputError.classList.add("show");
+    return false;
+  }
+}
+
+/**
  * Adds a new todo object to the main array.
  * Keeping this separate allows us to centralize the todo creation logic.
  */
+
 function addTodo(inputText) {
   const todo = {
     id: Date.now().toString(), // simple unique id
@@ -135,7 +159,7 @@ function getFilteredTodos() {
     case "completed":
       return todos.filter((todo) => todo.completed);
     default:
-      return todos; // all
+      return todos; // default all
   }
 }
 
@@ -202,7 +226,7 @@ function displayTodoCount() {
   todoCount.textContent = `${activeTodos} of ${totalTodos} items remaining`;
 }
 
-/* ===  GENERIC / SYNC HELPERS  === */
+/* ===   SYNC HELPERS  === */
 
 /**
  * Saves the current todos array to localStorage.
